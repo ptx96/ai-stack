@@ -1,8 +1,8 @@
 # shifter-780m: pure-Vulkan LLM engine for the Radeon 780M (Mesa RADV, no ROCm).
-ARG UBUNTU_TAG=24.04
+ARG DEBIAN_TAG=trixie-slim
 ARG SHIFTER_REF=27a9eda65c526dfab5222e14254ed4ebde21f56c
 
-FROM ubuntu:${UBUNTU_TAG} AS build
+FROM debian:${DEBIAN_TAG} AS build
 ARG SHIFTER_REF
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential git ca-certificates make glslc libvulkan-dev \
@@ -14,9 +14,9 @@ RUN git init . \
     && git checkout --detach FETCH_HEAD
 RUN make -j"$(nproc)" build/engine build/spv/.stamp
 
-FROM ubuntu:${UBUNTU_TAG}
+FROM debian:${DEBIAN_TAG}
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      libvulkan1 mesa-vulkan-drivers vulkan-tools python3 python3-venv curl ca-certificates \
+      libvulkan1 mesa-vulkan-drivers python3 python3-venv curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/shifter
 COPY --from=build /src/serve.py /src/compaction.py ./
