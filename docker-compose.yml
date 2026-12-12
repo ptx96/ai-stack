@@ -34,6 +34,49 @@ services:
       - ${HOME}/.cache/huggingface:/workspace/.cache/huggingface
       - unsloth-studio:/opt/unsloth-studio
 
+  # Pure-Vulkan alternative inference engine (Radeon 780M). Same iGPU as unsloth-studio:
+  # avoid running both with large models loaded at the same time.
+  shifter-780m:
+    build:
+      context: ./shifter
+      args:
+        SHIFTER_REF: ${SHIFTER_REF:-27a9eda65c526dfab5222e14254ed4ebde21f56c}
+    image: shifter-780m:local
+    container_name: shifter-780m
+    restart: unless-stopped
+    devices:
+      - /dev/dri
+    group_add:
+      - ${VIDEO_GID:?set VIDEO_GID in .env}
+      - ${RENDER_GID:?set RENDER_GID in .env}
+    ipc: host
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - "${SHIFTER_BIND:-127.0.0.1}:8001:8000"
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --model
+      - ${SHIFTER_MODEL:?set SHIFTER_MODEL in .env}
+      - --engram
+      - ${SHIFTER_ENGRAM:?set SHIFTER_ENGRAM in .env}
+      - --mmproj
+      - ${SHIFTER_MMPROJ:-none}
+      - --name
+      - ${SHIFTER_NAME:-qwen4-35b-a3b-shi4}
+      - --capacity
+      - "${SHIFTER_CAPACITY:-65536}"
+      - --spec-k
+      - "${SHIFTER_SPEC_K:-3}"
+    volumes:
+      - ${SHIFTER_MODELS_DIR:-${HOME}/.cache/huggingface/hub}:/models:ro
+      - shifter-cache:/cache
+
   hermes:
     image: nousresearch/hermes-agent:${HERMES_IMAGE_TAG:-stable}
     container_name: hermes
@@ -106,6 +149,7 @@ services:
           cpus: "1.0"
 
 volumes:
+  shifter-cache:
   unsloth-studio:
     external: true
     name: unsloth-studio
