@@ -67,6 +67,7 @@ Studio loads one model at a time. Switch models from the Studio UI.
 | Hermes API | http://localhost:8642/v1 |
 | agentgateway (OpenAI-compatible) | http://localhost:4000/v1 |
 | agentgateway UI | http://localhost:4001/ui |
+| Opensky | host display (no URL, see below) |
 
 Ports are bound to `127.0.0.1`. Set `UNSLOTH_BIND=0.0.0.0` in `.env` to expose Studio, Jupyter and SSH on the LAN, `HERMES_BIND=0.0.0.0` for the Hermes API and dashboards, and `AGENTGATEWAY_BIND=0.0.0.0` for agentgateway. The gateway and its UI have no authentication, so do not expose them on an untrusted network.
 
@@ -142,6 +143,32 @@ curl http://localhost:4000/v1/chat/completions -H 'Content-Type: application/jso
 - Startup error `environment variable not found`: the config references a variable that the Compose service does not pass. This also applies to comments, so avoid writing a dollar sign in them.
 - The image has no shell, so there is no container healthcheck. Use the readiness URL above (port `15021`, internal only).
 - The admin interface on `:15000` is loopback inside the container and is not published.
+
+## Opensky (optional, host desktop)
+
+[Opensky](https://github.com/saadkamal/opensky) is an Electron desktop agent: it opens apps, points, clicks, scrolls and types on the desktop from voice or text. Here it runs from the pinned Linux `tar.gz` release (`.env` `OPENSKY_VERSION`, default `0.9.0`, verified against upstream `SHA256SUMS` at build time) against the **host display** — there is no web UI and no published port. The service is in the `opensky` profile, shares this stack's network, and runs as `PUID`/`PGID` with no privileged mode and no Docker socket. It is Wayland-only (Electron is started with `--ozone-platform=wayland`; no X11 socket or `DISPLAY` is passed in), mounts `/run/user/${PUID}` at the same path (Wayland socket, PipeWire/PulseAudio, D-Bus session), and adds `CAP_SYS_ADMIN` so Electron's sandbox zygote can create its namespaces inside the container (the Dockerfile also sets `chrome-sandbox` to `root:root` mode `4755`; keep the sandbox enabled). It keeps its profile in the `opensky-data` volume, so settings and sign-ins survive `docker compose down`.
+
+> **Test this on KDE Plasma Wayland before trusting it.** The window opens under native Wayland in this setup, but desktop control from a container is not an upstream-tested path: the KDE portal/input paths still have to prove themselves with the checks below. Close private windows first, open a blank document, and try the built-in commands in order: `label Hello`, `screenshot`, `type Hello`, then scrolling. Press **Stop** (or Esc) if a click lands off target. The sandbox is part of this setup (see above); note what fails in the logs instead of disabling it.
+
+Start it manually once the KDE session is up and a vision/tool-calling model is loaded in Studio:
+
+```bash
+docker compose --profile opensky build opensky
+docker compose --profile opensky up -d opensky
+docker compose logs -f opensky
+```
+
+In Opensky setup, choose **Connect your own server** and enter `http://agentgateway:4000/v1` (or `http://unsloth-studio:8000/v1`), then pick that server's vision/tool-calling model. The gateway path uses `AGENTGATEWAY_VIRTUAL_KEY` from `.env` if the setup asks for a key. The service has no auto-restart on purpose: the host graphical session must already be running. Stop it with `docker compose --profile opensky stop opensky`.
+
+Troubleshooting:
+
+- **No window, or a blank window**: check `docker compose logs opensky`, and that `WAYLAND_DISPLAY` in the shell (or `.env`) matches the KDE session (`echo $WAYLAND_DISPLAY`, usually `wayland-0` or `wayland-1`). `drmGetDevices`/dmabuf errors and a missing system D-Bus socket can appear in the log while the window still renders (software fallback, `/dev/dri` is not passed in).
+- **Startup aborts on the sandbox**: `chrome-sandbox` not owned by root / mode `4755`, or “Failed to move to new namespace” from the zygote. Rebuild the image (the Dockerfile sets the setuid helper) and keep `cap_add: [SYS_ADMIN]` on the service; do not work around it with `--no-sandbox`.
+- **Click, typing or screenshot fails**: run **Settings → Access → Test everything** in Opensky and approve any KDE portal permission dialog. Record which of the checks pass; that result decides whether the KDE portal/input path is usable here. This service is Wayland-only and passes no X11 socket.
+- **No microphone**: the runtime-dir mount is missing or stale — recreate the container after logging into KDE (`docker compose up -d --force-recreate opensky`).
+- **Links in the app do nothing**: external links go through `xdg-open` inside the container, which has no browser. The service sets `BROWSER` to a small portal opener (`opensky/portal-open.sh`, installed as `/usr/local/bin/opensky-open`) so links open in the host browser through the session portal; if they ever stop working, check that the session D-Bus/portal is reachable from the container.
+
+To update, bump `OPENSKY_VERSION` in `.env`, then rebuild and recreate. The `opensky-data` volume (and `docker compose down`) keep the profile; remove the volume explicitly to reset setup.
 
 ## Generate the Copilot chat models
 

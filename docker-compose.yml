@@ -148,7 +148,43 @@ services:
           memory: 512m
           cpus: "1.0"
 
+  # Opensky desktop agent on the host display (KDE Wayland). Manual start
+  # only: the host graphical session must already be running. Shares the
+  # default network, so it can reach agentgateway/unsloth-studio by name.
+  opensky:
+    profiles: ["opensky"]
+    build:
+      context: ./opensky
+      args:
+        OPENSKY_VERSION: ${OPENSKY_VERSION:-0.9.0}
+    image: opensky:local
+    container_name: opensky
+    restart: "no"
+    # Native Wayland only: no DISPLAY/X11 socket is passed into the container.
+    command: ["--ozone-platform=wayland"]
+    user: "${PUID:?set PUID in .env}:${PGID:?set PGID in .env}"
+    # Electron's sandbox zygote needs CAP_SYS_ADMIN to create its namespaces
+    # inside a container; without it startup aborts ("Failed to move to new
+    # namespace"). The sandbox stays enabled. See the README test note.
+    cap_add:
+      - SYS_ADMIN
+    shm_size: 1gb
+    # No ports: the GUI window appears on the host display.
+    environment:
+      WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:-wayland-0}
+      # External links (shell.openExternal -> xdg-open) open in the host
+      # browser through the session portal; the image has no browser.
+      BROWSER: /usr/local/bin/opensky-open
+      XDG_SESSION_TYPE: wayland
+      XDG_RUNTIME_DIR: /run/user/${PUID:?set PUID in .env}
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/${PUID:?set PUID in .env}/bus
+      PULSE_SERVER: unix:/run/user/${PUID:?set PUID in .env}/pulse/native
+    volumes:
+      - /run/user/${PUID:?set PUID in .env}:/run/user/${PUID:?set PUID in .env}
+      - opensky-data:/home/opensky
+
 volumes:
+  opensky-data:
   shifter-cache:
   unsloth-studio:
     external: true
