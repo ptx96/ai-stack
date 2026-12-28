@@ -40,7 +40,7 @@ services:
     build:
       context: ./shifter
       args:
-        SHIFTER_REF: ${SHIFTER_REF:-27a9eda65c526dfab5222e14254ed4ebde21f56c}
+        SHIFTER_REF: ${SHIFTER_REF:-39d364651808908d2157614e93500992a6b6e28f}
     image: shifter-780m:local
     container_name: shifter-780m
     restart: unless-stopped
@@ -71,8 +71,22 @@ services:
       - ${SHIFTER_NAME:-qwen4-35b-a3b-shi4}
       - --capacity
       - "${SHIFTER_CAPACITY:-65536}"
+      - --session-slots
+      - "${SHIFTER_SESSION_SLOTS:-2}"
+      - --session-max-tokens
+      - "${SHIFTER_SESSION_MAX_TOKENS:-65536}"
+      - --kv-budget
+      - "${SHIFTER_KV_BUDGET:-262144}"
       - --spec-k
       - "${SHIFTER_SPEC_K:-3}"
+      - --worker-stall-timeout
+      - "${SHIFTER_WORKER_STALL_TIMEOUT:-120}"
+      - --mtp-vocab
+      - "${SHIFTER_MTP_VOCAB_SIZE:-65536}"
+    environment:
+      ENGINE_MTP_VOCAB_FILE: ${SHIFTER_MTP_VOCAB_FILE-/opt/shifter/vocab/qwen4_mtp_it.txt}
+      ENGINE_SPEC_CONF: ${SHIFTER_SPEC_CONF:-0.40,0.15,0.25}
+      ENGINE_KV_Q8: ${SHIFTER_KV_Q8:-0}
     volumes:
       - ${SHIFTER_MODELS_DIR:-${HOME}/.cache/huggingface/hub}:/models:ro
       - shifter-cache:/cache
