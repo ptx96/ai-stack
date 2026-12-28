@@ -1,7 +1,9 @@
 # shifter-780m: pure-Vulkan LLM engine for the Radeon 780M (Mesa RADV, no ROCm).
 ARG DEBIAN_TAG=trixie-slim
-ARG SHIFTER_REF=27a9eda65c526dfab5222e14254ed4ebde21f56c
+ARG SHIFTER_REF=39d364651808908d2157614e93500992a6b6e28f
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.14.0
 
+FROM ${UV_IMAGE} AS uv
 FROM debian:${DEBIAN_TAG} AS build
 ARG SHIFTER_REF
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -18,13 +20,17 @@ FROM debian:${DEBIAN_TAG}
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libvulkan1 mesa-vulkan-drivers python3 python3-venv curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=uv /uv /uvx /bin/
 WORKDIR /opt/shifter
+COPY --from=build /src/pyproject.toml /src/uv.lock ./
+ENV UV_PYTHON_DOWNLOADS=never
+RUN uv sync --frozen --no-dev --no-cache --python /usr/bin/python3
 COPY --from=build /src/serve.py /src/compaction.py ./
+COPY --from=build /src/shifter_serve ./shifter_serve
 COPY --from=build /src/tools ./tools
+COPY --from=build /src/vocab ./vocab
 COPY --from=build /src/build/engine ./build/engine
 COPY --from=build /src/build/spv ./build/spv
-RUN python3 -m venv .venv \
-    && .venv/bin/pip install --no-cache-dir numpy tokenizers jinja2 pillow huggingface_hub
 
 # Writable HOME for the disk prefix cache (~/.cache/shifter-780m), used with a named volume.
 RUN mkdir -p /cache && chmod 777 /cache

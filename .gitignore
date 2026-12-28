@@ -3,3 +3,5 @@ hermes-data/
 workspace/
 agentgateway/data/
 chatLanguageModels.json
+__pycache__/
+*.py[cod]
